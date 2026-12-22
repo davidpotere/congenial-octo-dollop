@@ -26,7 +26,7 @@ python3 -m venv ~/album-venv && ~/album-venv/bin/pip install -r album/requiremen
    ```bash
    ~/album-venv/bin/python album/album.py check ~/Desktop/WeddingAlbum
    ```
-5. **Print.** Build with `--target prestophoto` or `--target milk`, upload, and check the shop's preview before paying.
+5. **Print.** Build with `--target printique`, `milk` or `prestophoto`, upload, and check the shop's preview before paying.
 
 ## Looks
 
@@ -59,10 +59,10 @@ Page 1 is on the right. Also settable at the top: `title`, `subtitle`, `cover_ph
 
 | Shop | Book | Takes a finished design? | Price and time |
 |---|---|---|---|
+| [Printique](https://www.printique.com/products/leather-photo-album/) (first choice) | 10×10" Premium flush-mount album on photographic paper, box included | Two-page spread templates, 6000×3000 px; cover made in its editor | 10×10" price and production time not found |
 | [PrestoPhoto](https://www.prestophoto.com/help/12x12+Layflat+Photo+Book) | 12×12" seamless layflat, 4–100 pages | Yes: interior PDF plus front and back cover files | $74.99 at 20 pages on the heavier 450 paper, then $1.30 a page; $45.99 on 240 paper |
 | [MILK](https://support.milkbooks.com/knowledge/uploading) | 11×11" Large Square album, thick board pages, 24–80 pages | Yes: JPEG spreads placed in its Design Studio; cover chosen there | Albums [from $221](https://www.milkbooks.com/); this size not confirmed. [14–21 days](https://www.milkbooks.com/shipping-information/) to make, 3–5 working days to ship |
 | [Artifact Uprising](https://help.artifactuprising.com/hc/en-us/articles/360000290572-Custom-Layouts-101) | Layflat wedding album | Page images (PNG), not PDF | Not confirmed; no target built |
-| [Printique](https://www.printique.com/products/hardcover-photo-book/) | Layflat on real photo paper, 10–100 pages | Through its own editor and templates | Not confirmed; no target built |
 | [Dekora](https://www.dekoraalbum.com/product/fine-art-giclee-album/), [Red Tree](https://www.redtreealbums.com/) | Handmade albums | Sell to professional photographers | Would need a photographer to order |
 
-Before ordering from MILK, confirm in the Design Studio that the Large Square *album* uses 564.8 × 285.4 mm spreads: its guide lists that size for "the Premium range (all formats)" without separating albums from books.
+Confirm with Printique how finished spreads are submitted for the Premium Album, and its page limits. Before ordering from MILK, confirm in the Design Studio that the Large Square *album* uses 564.8 × 285.4 mm spreads: its guide lists that size for "the Premium range (all formats)" without separating albums from books.

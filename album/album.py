@@ -3,7 +3,7 @@
 
   album.py init  PHOTOS_DIR PROJECT_DIR     draft album.yaml + contact.html
   album.py check PROJECT_DIR                problems, per print shop
-  album.py build PROJECT_DIR --target digital|prestophoto|milk
+  album.py build PROJECT_DIR --target digital|printique|milk|prestophoto
   album.py looks PROJECT_DIR                the same pages in every look, to compare
 
 Source photos are only ever read. Everything runs locally.
@@ -31,6 +31,10 @@ TARGETS = {
     # prestophoto.com/help/12x12+Layflat+Photo+Book
     "prestophoto": dict(ppi=300, page=12.25, spread=24.25, trim=12, pages=(4, 100),
                         cover=(12.25, 12.5)),
+    # printique.com Premium Album 10x10: 6000x3000 px spread templates, trimmed about 1/8 in inside.
+    # Every sheet is a spread, so page 1 gets a blank facing page and so does the last.
+    # 50 is the limit for Heavy pages; the minimum is assumed from their photo books.
+    "printique": dict(ppi=300, page=10, spread=20, trim=10, pages=(8, 48)),
     # support.milkbooks.com/knowledge/uploading  (Premium range, Large Square)
     "milk": dict(ppi=300, page=285.4 * MM, spread=564.8 * MM, trim=279.4 * MM, pages=(24, 80)),
 }
@@ -42,11 +46,11 @@ LOOKS = {
                     font="EBGaramond-Regular.ttf", title_font="EBGaramond-Regular.ttf",
                     layout="centre", margin=.13, gap=.022, border=0, corners=None,
                     caption=.024, title=.056),
-    "keepsake": dict(background="#26231f", ink="#ece4d3", cover="#5a1f24", cover_ink="#ecd9b0",
+    "keepsake": dict(background="#26231f", ink="#ece4d3", cover="#38213f", cover_ink="#ecd9b0",
                      font="LaBelleAurore-Regular.ttf", title_font="EBGaramond-Regular.ttf",
                      layout="centre", margin=.12, gap=.05, border=.011, corners="#100e0c",
                      caption=.032, title=.05),
-    "story": dict(background="#f3efe9", ink="#1f2a37", cover="#1f3a4d", cover_ink="#f3efe9",
+    "story": dict(background="#f3efe9", ink="#38213f", cover="#a1285c", cover_ink="#f9efe6",
                   font="Jost-Regular.ttf", title_font="BodoniModa-Medium.ttf",
                   layout="edge", margin=.075, gap=.008, border=0, corners=None,
                   caption=.022, title=.085),
@@ -344,20 +348,23 @@ def build(album, target):
         old.unlink()
     r, t, jpgs = Renderer(album, target), TARGETS[target], []
     q = 85 if target == "digital" else 95
-    if target == "milk":
-        # First and last pages upload singly, everything between as whole spreads.
-        n = len(album.pages)
-        groups = [[0]] + [[i, i + 1] for i in range(1, n - 1, 2)] + [[n - 1]]
+    if target in ("milk", "printique"):
+        # MILK takes the first and last pages singly; Printique takes only whole spreads.
+        pages, whole = list(album.pages), target == "printique"
+        if whole:
+            pages = [{"blank": True}, *pages, {"blank": True}]
+        n = len(pages)
+        groups = ([[i, i + 1] for i in range(0, n, 2)] if whole else
+                  [[0]] + [[i, i + 1] for i in range(1, n - 1, 2)] + [[n - 1]])
         for k, g in enumerate(groups, 1):
-            im = r.page(album.pages[g[0]])
+            im = r.page(pages[g[0]])
             if len(g) == 2:
-                left, right, w = im, r.page(album.pages[g[1]]), r.sw // 2
+                left, right, w = im, r.page(pages[g[1]]), r.sw // 2
                 im = Image.new("RGB", (r.sw, r.pw))
                 im.paste(left.crop((0, 0, w, r.pw)), (0, 0))
                 im.paste(right.crop((r.pw - (r.sw - w), 0, r.pw, r.pw)), (w, 0))
-            label = "-".join(f"{i + 1:03d}" for i in g)
-            save_jpg(im, out / f"upload-{k:03d}_p{label}.jpg", 300)
-        print(f"{len(groups)} files in {out}. Upload in order. Choose the cover in MILK's Design Studio.")
+            save_jpg(im, out / f"upload-{k:03d}.jpg", 300)
+        print(f"{len(groups)} files in {out}. Upload in order. Make the cover in the shop's own editor.")
         return
     for i, p in enumerate(album.pages, 1):
         f = out / f"page-{i:03d}.jpg"
