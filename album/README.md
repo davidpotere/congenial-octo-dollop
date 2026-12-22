@@ -28,6 +28,18 @@ python3 -m venv ~/album-venv && ~/album-venv/bin/pip install -r album/requiremen
    ```
 5. **Print.** Build with `--target prestophoto` or `--target milk`, upload, and check the shop's preview before paying.
 
+## Looks
+
+Set `look:` at the top of `album.yaml`. To see your own pages in all three, run `album.py looks PROJECT` and open `output/looks/`.
+
+| `look` | Pages | Suits |
+|---|---|---|
+| `gallery` | Soft white, wide margins, small serif captions | Any paper; the most timeless |
+| `keepsake` | Near-black, prints with white borders and paper corners, handwritten captions | Small or lower-resolution old prints |
+| `story` | Photos run off the page edge, large headings, plain captions | Sharp photos and a book with chapters |
+
+Override any single setting (`background`, `ink`, `cover`, `cover_ink`, `font`, `margin`, ...) the same way. Bundled fonts are under the SIL Open Font License.
+
 ## Page kinds
 
 ```yaml
@@ -41,7 +53,7 @@ pages:
 - blank
 ```
 
-Page 1 is on the right. Also settable at the top: `title`, `subtitle`, `cover_photo`, `background`, `ink`, `font`. Keep faces away from the middle of a spread.
+Page 1 is on the right. Also settable at the top: `title`, `subtitle`, `cover_photo`. Keep faces away from the middle of a spread.
 
 ## Print shops (checked 2026-12-22)
 

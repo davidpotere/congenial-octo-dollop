@@ -4,6 +4,7 @@
   album.py init  PHOTOS_DIR PROJECT_DIR     draft album.yaml + contact.html
   album.py check PROJECT_DIR                problems, per print shop
   album.py build PROJECT_DIR --target digital|prestophoto|milk
+  album.py looks PROJECT_DIR                the same pages in every look, to compare
 
 Source photos are only ever read. Everything runs locally.
 """
@@ -33,12 +34,23 @@ TARGETS = {
     # support.milkbooks.com/knowledge/uploading  (Premium range, Large Square)
     "milk": dict(ppi=300, page=285.4 * MM, spread=564.8 * MM, trim=279.4 * MM, pages=(24, 80)),
 }
-FONTS = ["/System/Library/Fonts/Supplemental/Baskerville.ttc",
-         "/System/Library/Fonts/Supplemental/Georgia.ttf",
-         "C:/Windows/Fonts/georgia.ttf",
-         "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
-         "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"]
-MARGIN, GAP = 0.09, 0.018      # fractions of the finished page
+HERE = Path(__file__).resolve().parent
+# How a page is drawn. margin, gap, border are fractions of the finished page; sizes are type heights.
+#   layout centre:  photos centred on the page        edge: photos run off the outer edge
+LOOKS = {
+    "gallery": dict(background="#fcfbf8", ink="#35322e", cover="#fcfbf8", cover_ink="#35322e",
+                    font="EBGaramond-Regular.ttf", title_font="EBGaramond-Regular.ttf",
+                    layout="centre", margin=.13, gap=.022, border=0, corners=None,
+                    caption=.024, title=.056),
+    "keepsake": dict(background="#26231f", ink="#ece4d3", cover="#5a1f24", cover_ink="#ecd9b0",
+                     font="LaBelleAurore-Regular.ttf", title_font="EBGaramond-Regular.ttf",
+                     layout="centre", margin=.12, gap=.05, border=.011, corners="#100e0c",
+                     caption=.032, title=.05),
+    "story": dict(background="#f3efe9", ink="#1f2a37", cover="#1f3a4d", cover_ink="#f3efe9",
+                  font="Jost-Regular.ttf", title_font="BodoniModa-Medium.ttf",
+                  layout="edge", margin=.075, gap=.008, border=0, corners=None,
+                  caption=.022, title=.085),
+}
 LOW_PPI, POOR_PPI = 200, 150
 
 
@@ -66,16 +78,17 @@ def aspect(path):
 
 
 class Album:
-    def __init__(self, project):
+    def __init__(self, project, look=None):
         self.dir = Path(project).expanduser().resolve()
         self.cfg = yaml.safe_load((self.dir / "album.yaml").read_text(encoding="utf-8"))
         self.photos = Path(self.cfg["photos_dir"]).expanduser()
-        self.bg = self.cfg.get("background", "#fbf9f5")
-        self.ink = self.cfg.get("ink", "#3a3631")
-        fonts = ([self.cfg["font"]] if self.cfg.get("font") else []) + FONTS
-        self.font_path = next((f for f in fonts if Path(f).expanduser().exists()), None)
-        if not self.font_path:
-            sys.exit("No font found. Set `font:` in album.yaml to a .ttf or .ttc file.")
+        name = look or self.cfg.get("look", "gallery")
+        if name not in LOOKS:
+            sys.exit(f"Unknown look {name!r}. Choose from: {', '.join(LOOKS)}")
+        # Any look setting can be overridden at the top of album.yaml.
+        self.look = {k: self.cfg.get(k, v) for k, v in LOOKS[name].items() if k != "title"}
+        self.look["title"] = LOOKS[name]["title"]
+        self.bg, self.ink = self.look["background"], self.look["ink"]
         self.errors, self.pages = [], []
         self._expand()
 
@@ -95,6 +108,8 @@ class Album:
                 self.pages.append(e)
         if len(self.pages) % 2:
             self.pages.append({"blank": True})
+        for i, p in enumerate(self.pages):
+            p["right"] = i % 2 == 0
         for name in self.names():
             if not (self.photos / name).is_file():
                 self.errors.append(f"photo not found: {name}")
@@ -108,12 +123,13 @@ class Album:
         out = [n for p in self.pages if p.get("half") != 1 for n in self.of(p)]
         return out + ([self.cfg["cover_photo"]] if self.cfg.get("cover_photo") else [])
 
-    def font(self, px):
-        return ImageFont.truetype(str(Path(self.font_path).expanduser()), max(8, round(px)))
+    def font(self, px, title=False):
+        f = Path(self.look["title_font" if title else "font"]).expanduser()
+        return ImageFont.truetype(str(f if f.is_absolute() else HERE / "fonts" / f), max(8, round(px)))
 
-    def text(self, im, text, cx, top, size, width):
-        """Centred, wrapped text. Returns the y below it."""
-        d, f, lines = ImageDraw.Draw(im), self.font(size), []
+    def text(self, im, text, x, top, size, width, title=False, left=False, ink=None):
+        """Wrapped text, centred on x or starting at it. Returns the y below it."""
+        d, f, lines = ImageDraw.Draw(im), self.font(size, title), []
         for para in str(text).strip().split("\n"):
             line = ""
             for word in para.split():
@@ -125,8 +141,8 @@ class Album:
                     line = trial
             lines.append(line)
         for line in lines:
-            d.text((cx, top), line, font=f, fill=self.ink, anchor="ma")
-            top += size * 1.45
+            d.text((x, top), line, font=f, fill=ink or self.ink, anchor="la" if left else "ma")
+            top += size * (1.2 if title else 1.45)
         return top
 
 
@@ -173,16 +189,51 @@ class Renderer:
         return ImageOps.fit(load(self.a.photos / name), size, Image.LANCZOS, centering=tuple(focus))
 
     def boxes(self, page):
-        """Photo rectangles on a page canvas, plus where the caption starts."""
-        T, m = self.trim, MARGIN * self.trim
-        cap = 0.07 * T if page.get("caption") else 0
-        inner = T - 2 * m
-        rel = rows_for([aspect(self.a.photos / n) for n in self.a.of(page)], inner, inner - cap, GAP * T)
-        o = self.bleed + m
-        return [(o + x, o + y, w, h) for x, y, w, h in rel], o + max(y + h for _, y, _, h in rel) + 0.022 * T
+        """Photo rectangles on a page canvas, and the caption as (x, y, width, left-aligned)."""
+        T, P, L, cap = self.trim, self.pw, self.a.look, bool(page.get("caption"))
+        ratios = [aspect(self.a.photos / n) for n in self.a.of(page)]
+        gap, b = L["gap"] * T, L["border"] * T
+        if L["layout"] == "edge":
+            room = P - (.16 * T if cap else 0)
+            rel = rows_for(ratios, P, room, gap)
+            x0, y0 = min(x for x, *_ in rel), min(y for _, y, *_ in rel)
+            w = max(x + bw for x, _, bw, _ in rel) - x0
+            h = max(y + bh for _, y, _, bh in rel) - y0
+            if cap and w < .74 * P:                    # room beside: run the full height instead
+                k = min(P / h, .74 * P / w)
+                rel, x0, y0, w, h = [[v * k for v in r] for r in rel], x0 * k, y0 * k, w * k, h * k
+            right = page["right"]
+            dx = P - w if right else 0
+            out = [(x - x0 + dx, y - y0, bw, bh) for x, y, bw, bh in rel]
+            pad = .045 * T
+            if P - w > .2 * T:                         # caption in the column beside the photo
+                x = self.bleed + pad * 1.4 if right else w + pad
+                return out, (x, P - self.bleed - .2 * T, P - w - self.bleed - pad * 2.2, True)
+            return out, (self.bleed + L["margin"] * T, h + pad, T * .8, True)
+        inner = T - 2 * L["margin"] * T
+        ch = 3.4 * L["caption"] * T if cap else 0
+        rel = rows_for(ratios, inner - 2 * b, inner - ch - 2 * b, gap + 2 * b)
+        o = self.bleed + L["margin"] * T + b
+        rel = [(o + x, o + y, w, h) for x, y, w, h in rel]
+        return rel, (P / 2, max(y + h for _, y, _, h in rel) + b + 1.1 * L["caption"] * T, T * .72, False)
+
+    def mount(self, im, name, box):
+        """One photo, with the look's white border and paper corners."""
+        L, T = self.a.look, self.trim
+        x, y, w, h = (round(v) for v in box)
+        b, d = round(L["border"] * T), ImageDraw.Draw(im)
+        if b:
+            d.rectangle((x - b, y - b, x + w + b - 1, y + h + b - 1), fill="#f6f1e6")
+        im.paste(load(self.a.photos / name).resize((w, h), Image.LANCZOS), (x, y))
+        if L["corners"]:
+            c, o = round(.036 * T), b + round(.003 * T)
+            for cx, cy, sx, sy in ((x - o, y - o, 1, 1), (x + w + o, y - o, -1, 1),
+                                   (x - o, y + h + o, 1, -1), (x + w + o, y + h + o, -1, -1)):
+                d.polygon([(cx, cy), (cx + sx * c, cy), (cx, cy + sy * c)], fill=L["corners"])
+                d.line([(cx + sx * c, cy), (cx, cy + sy * c)], fill="#4a443c", width=max(1, round(.0012 * T)))
 
     def page(self, page):
-        P, T = self.pw, self.trim
+        P, T, L = self.pw, self.trim, self.a.look
         if "spread" in page:
             im = self.fill(page["spread"], (self.sw, P), page.get("focus", (.5, .5)))
             return im.crop((0, 0, P, P) if page["half"] == 0 else (self.sw - P, 0, self.sw, P))
@@ -190,16 +241,18 @@ class Renderer:
             return self.fill(page["bleed"], (P, P), page.get("focus", (.5, .5)))
         im = Image.new("RGB", (P, P), self.a.bg)
         if "text" in page:
-            size = page.get("size", 0.03) * T
-            probe = self.a.text(Image.new("RGB", (P, 10)), page["text"], P / 2, 0, size, T * .66)
-            self.a.text(im, page["text"], P / 2, (P - probe) / 2, size, T * .66)
+            # First line is the heading, the rest is body text.
+            head, _, body = str(page["text"]).strip().partition("\n")
+            left = L["layout"] == "edge"
+            x = self.bleed + L["margin"] * T if left else P / 2
+            y = self.a.text(im, head, x, P * (.2 if left else .4), L["title"] * T, T * .8, True, left)
+            self.a.text(im, body, x, y + .025 * T, L["caption"] * 1.25 * T, T * .62, left=left)
         elif self.a.of(page):
-            boxes, below = self.boxes(page)
-            for name, (x, y, w, h) in zip(self.a.of(page), boxes):
-                im.paste(load(self.a.photos / name).resize((round(w), round(h)), Image.LANCZOS),
-                         (round(x), round(y)))
+            boxes, (cx, cy, cw, left) = self.boxes(page)
+            for name, box in zip(self.a.of(page), boxes):
+                self.mount(im, name, box)
             if page.get("caption"):
-                self.a.text(im, page["caption"], P / 2, below, .019 * T, T * .75)
+                self.a.text(im, page["caption"], cx, cy, L["caption"] * T, cw, left=left)
         return im
 
     def quality(self):
@@ -224,22 +277,21 @@ class Renderer:
         return out
 
     def cover(self, w, h, back=False):
-        a = self.a
-        im = Image.new("RGB", (w, h), a.bg)
+        a, L = self.a, self.a.look
+        im = Image.new("RGB", (w, h), L["cover"])
         if back:
             return im
-        y = h * .40
+        y = h * .38
         if a.cfg.get("cover_photo"):
-            ph = load(a.photos / a.cfg["cover_photo"])
-            ph.thumbnail((w * .62, h * .52), Image.LANCZOS)
-            if ph.width < w * .4 and ph.height < h * .4:
-                k = min(w * .62 / ph.width, h * .52 / ph.height)
-                ph = ph.resize((round(ph.width * k), round(ph.height * k)), Image.LANCZOS)
-            im.paste(ph, ((w - ph.width) // 2, round(h * .14)))
-            y = h * .14 + ph.height + h * .06
-        y = a.text(im, a.cfg.get("title", ""), w / 2, y, .048 * w, w * .7)
+            r = aspect(a.photos / a.cfg["cover_photo"])
+            pw = min(w * .5, h * .42 * r)
+            box = ((w - pw) / 2, h * .17, pw, pw / r)
+            self.mount(im, a.cfg["cover_photo"], box)
+            y = box[1] + box[3] + h * .07
+        ink = L["cover_ink"]
+        y = a.text(im, a.cfg.get("title", ""), w / 2, y, L["title"] * w, w * .8, True, ink=ink)
         if a.cfg.get("subtitle"):
-            a.text(im, a.cfg["subtitle"], w / 2, y + .01 * w, .022 * w, w * .7)
+            a.text(im, a.cfg["subtitle"], w / 2, y + .015 * w, L["caption"] * 1.1 * w, w * .7, ink=ink)
         return im
 
 
@@ -332,6 +384,24 @@ def build(album, target):
     print(f"album.html and album.pdf are in {out}")
 
 
+def looks(project):
+    """The first pages, in every look, as spread images."""
+    out = Path(project).expanduser().resolve() / "output" / "looks"
+    out.mkdir(parents=True, exist_ok=True)
+    for name in LOOKS:
+        album = Album(project, name)
+        if album.errors:
+            sys.exit("\n".join(album.errors))
+        r = Renderer(album, "digital")
+        save_jpg(r.cover(r.pw, r.pw), out / f"{name}-cover.jpg", 150, 88)
+        for i in range(1, min(len(album.pages) - 1, 13), 2):
+            im = Image.new("RGB", (r.pw * 2, r.pw))
+            im.paste(r.page(album.pages[i]), (0, 0))
+            im.paste(r.page(album.pages[i + 1]), (r.pw, 0))
+            save_jpg(im, out / f"{name}-{i + 1:02d}.jpg", 150, 88)
+    print(f"{', '.join(LOOKS)}: images are in {out}")
+
+
 def init(photos, project):
     photos, project = Path(photos).expanduser().resolve(), Path(project).expanduser().resolve()
     for d in (project, *project.parents):
@@ -350,7 +420,7 @@ def init(photos, project):
         n = pattern[k % len(pattern)]
         pages.append({"photos": [f.name for f in files[i:i + n]]})
         i, k = i + n, k + 1
-    cfg = dict(title="Our Wedding", subtitle="", photos_dir=str(photos), cover_photo=files[0].name, pages=pages)
+    cfg = dict(look="gallery", title="Our Wedding", subtitle="", photos_dir=str(photos), cover_photo=files[0].name, pages=pages)
     (project / "album.yaml").write_text(
         "# Page kinds: photos (1-6, never cropped), bleed (one photo fills the page),\n"
         "# spread (one photo across two pages), text, blank. Optional: caption, focus: [x, y].\n"
@@ -379,9 +449,12 @@ def main():
     s = sub.add_parser("check"); s.add_argument("project")
     s = sub.add_parser("build"); s.add_argument("project")
     s.add_argument("--target", choices=TARGETS, default="digital")
+    s = sub.add_parser("looks"); s.add_argument("project")
     a = ap.parse_args()
     if a.cmd == "init":
         init(a.photos, a.project)
+    elif a.cmd == "looks":
+        looks(a.project)
     elif a.cmd == "check":
         album = Album(a.project)
         sys.exit(0 if all([check(album, t) for t in TARGETS]) else 1)
