@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#d9d4cb;color:#3a3631;font:15px Georgia,serif}
+#book{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:20px 20px 0;touch-action:pan-y pinch-zoom}
+#book img{display:block;width:min(calc((100vw - 40px)/var(--n)),calc(100dvh - 90px));aspect-ratio:1;box-shadow:0 8px 24px #3a363133;user-select:none}
+nav{height:70px;display:flex;align-items:center;justify-content:center;gap:16px}
+button{font:inherit;color:inherit;background:none;border:1px solid #3a363166;border-radius:4px;min-height:44px;padding:0 16px;cursor:pointer}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible{outline:2px solid #3a3631;outline-offset:2px}
+#where{min-width:7em;text-align:center;font-variant-numeric:tabular-nums}
+#names{text-align:center;padding:8px 20px 0;font:13px system-ui,sans-serif;overflow-wrap:anywhere}
+</style></head><body>
+<main id="book"></main><div id="names" hidden></div>
+<nav><button id="prev">Back</button><span id="where" aria-live="polite"></span><button id="next">Next</button></nav>
+<script>
+const P=__PAGES__, book=document.getElementById('book'), names=document.getElementById('names'),
+ where=document.getElementById('where'), prev=document.getElementById('prev'), next=document.getElementById('next');
+let at=0, wide;
+// Index 0 is the front cover, 1 is page 1 (right-hand, alone), last is the back cover.
+const last=P.length-1;
+function view(i){
+  if(!wide||i<=1||i>=last-1) return [i];
+  const l=i%2?i-1:i; return [l,l+1];
+}
+function draw(){
+  const v=view(at); at=v[0];
+  book.style.setProperty('--n',v.length);
+  book.replaceChildren(...v.map(i=>{const m=new Image();m.src=P[i].src;m.alt=i==0?'Front cover':i==last?'Back cover':'Page '+i;m.draggable=false;return m}));
+  where.textContent=at==0?'Cover':at==last?'Back cover':v.length>1?`${v[0]}–${v[1]} of ${last-1}`:`${at} of ${last-1}`;
+  names.textContent=v.map(i=>P[i].note).join('   |   ');
+  prev.disabled=at==0; next.disabled=v.at(-1)==last;
+}
+function go(d){const v=view(at),n=d>0?v.at(-1)+1:v[0]-1;if(n>=0&&n<=last){at=n;draw()}}
+prev.onclick=()=>go(-1); next.onclick=()=>go(1);
+addEventListener('keydown',e=>{
+  if(e.key=='ArrowRight')go(1); else if(e.key=='ArrowLeft')go(-1);
+  else if(e.key=='n')names.hidden=!names.hidden;   // filenames, for editing
+});
+let x0=null;
+book.addEventListener('touchstart',e=>{x0=e.touches.length==1?e.touches[0].clientX:null},{passive:true});
+book.addEventListener('touchend',e=>{if(x0===null)return;const d=e.changedTouches[0].clientX-x0;if(Math.abs(d)>50)go(d<0?1:-1);x0=null});
+function size(){const w=innerWidth>innerHeight;if(w!==wide){wide=w;draw()}}
+addEventListener('resize',size); size();
+</script></body></html>
