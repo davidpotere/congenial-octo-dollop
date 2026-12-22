@@ -190,8 +190,13 @@ class Renderer:
         self.trim = self.sw - self.pw
         self.bleed = (self.pw - self.trim) / 2
 
-    def fill(self, name, size, focus):
-        return ImageOps.fit(load(self.a.photos / name), size, Image.LANCZOS, centering=tuple(focus))
+    def fill(self, name, size, page):
+        """Crop to fill. zoom > 1 leaves room for focus to slide faces away from the fold."""
+        fx, fy = page.get("focus", (.5, .5))
+        im, r, z = load(self.a.photos / name), size[0] / size[1], page.get("zoom", 1)
+        w = min(im.width, im.height * r) / z
+        x, y = (im.width - w) * fx, (im.height - w / r) * fy
+        return im.resize(size, Image.LANCZOS, box=(x, y, x + w, y + w / r))
 
     def boxes(self, page):
         """Photo rectangles on a page canvas, and the caption as (x, y, width, left-aligned)."""
@@ -215,10 +220,11 @@ class Renderer:
                 x = self.bleed + pad * 1.4 if right else w + pad
                 return out, (x, P - self.bleed - .2 * T, P - w - self.bleed - pad * 2.2, True)
             return out, (self.bleed + L["margin"] * T, h + pad, T * .8, True)
-        inner = T - 2 * L["margin"] * T
+        margin = page.get("margin", L["margin"])
+        inner = T - 2 * margin * T
         ch = 3.4 * L["caption"] * T if cap else 0
         rel = rows_for(ratios, inner - 2 * b, inner - ch - 2 * b, gap + 2 * b)
-        o = self.bleed + L["margin"] * T + b
+        o = self.bleed + margin * T + b
         rel = [(o + x, o + y, w, h) for x, y, w, h in rel]
         return rel, (P / 2, max(y + h for _, y, _, h in rel) + b + 1.1 * L["caption"] * T, T * .72, False)
 
@@ -240,10 +246,10 @@ class Renderer:
     def page(self, page):
         P, T, L = self.pw, self.trim, self.a.look
         if "spread" in page:
-            im = self.fill(page["spread"], (self.sw, P), page.get("focus", (.5, .5)))
+            im = self.fill(page["spread"], (self.sw, P), page)
             return im.crop((0, 0, P, P) if page["half"] == 0 else (self.sw - P, 0, self.sw, P))
         if "bleed" in page:
-            return self.fill(page["bleed"], (P, P), page.get("focus", (.5, .5)))
+            return self.fill(page["bleed"], (P, P), page)
         im = Image.new("RGB", (P, P), self.a.bg)
         if "text" in page:
             # First line is the heading, the rest is body text.
@@ -277,7 +283,7 @@ class Renderer:
                     ppi = w / (box[2] / self.ppi)
                 else:
                     ww = self.sw if "spread" in p else self.pw
-                    ppi = min(w / ww, h / self.pw) * self.ppi
+                    ppi = min(w / ww, h / self.pw) * self.ppi / p.get("zoom", 1)
                 out.append((name, i, ppi))
         return out
 

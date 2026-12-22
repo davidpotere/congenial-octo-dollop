@@ -53,6 +53,8 @@ pages:
 - blank
 ```
 
+`zoom: 1.1` on a spread or bleed crops in slightly so `focus` can move a face off the fold. `margin: 0.05` on a photos page makes that page's photos larger.
+
 Page 1 is on the right. Also settable at the top: `title`, `subtitle`, `cover_photo`. Keep faces away from the middle of a spread.
 
 ## Print shops (checked 2026-12-22)
