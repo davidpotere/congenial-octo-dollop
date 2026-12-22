@@ -26,7 +26,7 @@ python3 -m venv ~/album-venv && ~/album-venv/bin/pip install -r album/requiremen
    ```bash
    ~/album-venv/bin/python album/album.py check ~/Desktop/WeddingAlbum
    ```
-5. **Print.** Build with `--target printique`, `milk` or `prestophoto`, upload, and check the shop's preview before paying.
+5. **Print.** Build with `--target printique` (10×10"), `printique12` (12×12"), `milk` or `prestophoto`, upload, and check the shop's preview before paying.
 
 ## Looks
 

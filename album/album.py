@@ -3,7 +3,7 @@
 
   album.py init  PHOTOS_DIR PROJECT_DIR     draft album.yaml + contact.html
   album.py check PROJECT_DIR                problems, per print shop
-  album.py build PROJECT_DIR --target digital|printique|milk|prestophoto
+  album.py build PROJECT_DIR --target digital|printique|printique12|milk|prestophoto
   album.py looks PROJECT_DIR                the same pages in every look, to compare
 
 Source photos are only ever read. Everything runs locally.
@@ -35,6 +35,7 @@ TARGETS = {
     # Every sheet is a spread, so page 1 gets a blank facing page and so does the last.
     # 50 is the limit for Heavy pages; the minimum is assumed from their photo books.
     "printique": dict(ppi=300, page=10, spread=20, trim=10, pages=(8, 48)),
+    "printique12": dict(ppi=300, page=12, spread=24, trim=12, pages=(8, 48)),   # 7200x3600 px
     # support.milkbooks.com/knowledge/uploading  (Premium range, Large Square)
     "milk": dict(ppi=300, page=285.4 * MM, spread=564.8 * MM, trim=279.4 * MM, pages=(24, 80)),
 }
@@ -348,9 +349,9 @@ def build(album, target):
         old.unlink()
     r, t, jpgs = Renderer(album, target), TARGETS[target], []
     q = 85 if target == "digital" else 95
-    if target in ("milk", "printique"):
+    if target == "milk" or target.startswith("printique"):
         # MILK takes the first and last pages singly; Printique takes only whole spreads.
-        pages, whole = list(album.pages), target == "printique"
+        pages, whole = list(album.pages), target != "milk"
         if whole:
             pages = [{"blank": True}, *pages, {"blank": True}]
         n = len(pages)
